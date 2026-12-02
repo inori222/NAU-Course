@@ -57,7 +57,7 @@ internal class WebDiagnostics(private val enabled: Boolean) {
             if (scheme != "http" && scheme != "https") return "[非 HTTP(S) 或未知地址]"
             val host = uri.host?.lowercase(Locale.ROOT)
             val safeHost = when (host) {
-                "jwc.nau.edu.cn", "sso.nau.edu.cn" -> host
+                "jwc.nau.edu.cn", "sso.nau.edu.cn", "cas.nau.edu.cn" -> host
                 null -> "[未知主机]"
                 else -> if (host.endsWith(".nau.edu.cn")) "[其他南审主机]" else "[其他主机]"
             }

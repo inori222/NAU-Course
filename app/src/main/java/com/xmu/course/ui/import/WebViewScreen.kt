@@ -193,9 +193,18 @@ fun WebViewScreen(onBack: () -> Unit, onImported: () -> Unit = onBack, viewModel
                         }
                     }
                     webViewClient = object : WebViewClient() {
+                        private var upgradingCasEntry = false
+
                         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                            if (request?.isForMainFrame == true) diagnostics.navigation("主页面导航", request.url.toString())
-                            return false
+                            if (view == null || request == null || !request.isForMainFrame) return false
+                            diagnostics.navigation("主页面导航", request.url.toString())
+                            val target = NauCasEntry.httpsTarget(request.url, request.isForMainFrame, request.method)
+                            if (target == null) return false
+                            // 若 HTTPS 入口本身又重定向回明文，不重复发起同一次跳转。
+                            if (upgradingCasEntry && request.isRedirect) return false
+                            upgradingCasEntry = true
+                            view.loadUrl(target.toString())
+                            return true
                         }
                         override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                             if (request?.url?.scheme.equals("http", ignoreCase = true)) diagnostics.cleartextResource(request?.url.toString())
@@ -210,6 +219,7 @@ fun WebViewScreen(onBack: () -> Unit, onImported: () -> Unit = onBack, viewModel
                             pageError = null
                         }
                         override fun onPageFinished(view: WebView?, url: String?) {
+                            if (view?.url == url) upgradingCasEntry = false
                             diagnostics.navigation("主页面完成", url)
                             if (view != null && view.url == url) layoutRecovery.start(view)
                             canGoBack = view?.canGoBack() == true
@@ -222,7 +232,10 @@ fun WebViewScreen(onBack: () -> Unit, onImported: () -> Unit = onBack, viewModel
                         }
                         override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                             diagnostics.resource("网络错误", request?.url?.toString(), error?.errorCode ?: 0, request?.isForMainFrame == true)
-                            if (request?.isForMainFrame == true) pageError = "页面加载失败，请检查网络后重新加载"
+                            if (request?.isForMainFrame == true) pageError =
+                                if (error?.description?.contains("ERR_CLEARTEXT_NOT_PERMITTED") == true) {
+                                    "已阻止 HTTP 明文连接。可在学校信息门户完成改密，再返回导入页重新登录。"
+                                } else "页面加载失败（错误码 ${error?.errorCode ?: 0}），请检查网络后重新加载"
                         }
                         override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, response: WebResourceResponse?) {
                             diagnostics.resource("HTTP 错误", request?.url?.toString(), response?.statusCode ?: 0, request?.isForMainFrame == true)
